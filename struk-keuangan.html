@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Struk Keuangan</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{--bg:#d9d4c7;--paper:#fbf9f2;--ink:#222;--mute:#777;--in:#1b7a3a;--out:#b3261e;--line:#999;--btn:#efeadb;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1b19;--paper:#f3f0e6;--ink:#1d1d1d;--mute:#6b6b6b;--btn:#e6e1d0;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1c1b19;--paper:#f3f0e6;--ink:#1d1d1d;--mute:#6b6b6b;--btn:#e6e1d0;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);font-family:"Courier New",Courier,ui-monospace,monospace;color:var(--ink);padding:16px 10px 40px}
+.paper{max-width:420px;margin:0 auto;background:var(--paper);padding:22px 18px 30px;position:relative;box-shadow:0 4px 14px rgba(0,0,0,.25);
+-webkit-mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/14px 100%;mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/14px 100%}
+.c{text-align:center}
+h1{margin:0;font-size:20px;letter-spacing:3px}
+.sm{font-size:12px;color:var(--mute)}
+hr{border:0;border-top:2px dashed var(--line);margin:14px 0}
+.row{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin:4px 0}
+.total{font-size:26px;font-weight:bold;margin:6px 0}
+.in{color:var(--in)}.out{color:var(--out)}
+.tabs{display:flex;gap:8px}
+.tabs button{flex:1;padding:10px;font:inherit;font-weight:bold;border:2px solid var(--ink);background:var(--btn);color:var(--ink);cursor:pointer}
+.tabs button.on.in{background:var(--in);color:#fff;border-color:var(--in)}
+.tabs button.on.out{background:var(--out);color:#fff;border-color:var(--out)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.grid button{padding:11px 2px;font:inherit;font-size:13px;border:1px dashed var(--ink);background:var(--btn);color:var(--ink);cursor:pointer}
+.grid button:active{background:var(--ink);color:var(--paper)}
+.amt{font-size:24px;font-weight:bold;text-align:center;margin:8px 0}
+input[type=text],input[type=number]{width:100%;padding:10px;font:inherit;font-size:14px;border:1px solid var(--ink);background:#fff;color:#111;margin-bottom:8px}
+.act{display:flex;gap:8px}
+.btn{flex:1;padding:12px;font:inherit;font-weight:bold;border:2px solid var(--ink);background:var(--ink);color:var(--paper);cursor:pointer}
+.btn.alt{background:transparent;color:var(--ink)}
+.item{padding:8px 0;border-bottom:1px dotted var(--line);font-size:13px}
+.item .top{display:flex;justify-content:space-between;gap:8px;font-weight:bold}
+.item .note{word-break:break-word}
+.item .meta{display:flex;justify-content:space-between;align-items:center;margin-top:3px;font-size:11px;color:var(--mute)}
+.del{font:inherit;font-size:11px;border:1px solid var(--out);color:var(--out);background:transparent;padding:3px 8px;cursor:pointer}
+.del.y{background:var(--out);color:#fff}
+.empty{text-align:center;color:var(--mute);padding:14px 0;font-size:13px}
+.msg{font-size:12px;text-align:center;margin-top:8px;min-height:16px;color:var(--mute)}
+</style>
+</head>
+<body>
+<div class="paper">
+  <div class="c"><h1>STRUK KEUANGAN</h1><div class="sm" id="tgl"></div></div>
+  <hr>
+  <div class="c sm">SALDO KESELURUHAN</div>
+  <div class="c total" id="saldo">Rp 0</div>
+  <div class="row"><span>Total Pemasukan</span><b class="in" id="tin">Rp 0</b></div>
+  <div class="row"><span>Total Pengeluaran</span><b class="out" id="tout">Rp 0</b></div>
+  <hr>
+  <div class="tabs">
+    <button id="bIn" class="in on">+ PEMASUKAN</button>
+    <button id="bOut" class="out">− PENGELUARAN</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="amt" id="amt">Rp 0</div>
+  <input type="number" id="manual" inputmode="numeric" placeholder="atau ketik nominal lain">
+  <input type="text" id="note" maxlength="60" placeholder="Keterangan (opsional)">
+  <div class="act">
+    <button class="btn alt" id="reset">RESET</button>
+    <button class="btn" id="save">SIMPAN</button>
+  </div>
+  <div class="msg" id="msg"></div>
+  <hr>
+  <div class="c"><b>RINCIAN TRANSAKSI</b></div>
+  <div id="list"></div>
+  <hr>
+  <button class="btn" id="pdf" style="width:100%">SIMPAN PDF</button>
+  <div class="c sm" style="margin-top:14px">*** TERIMA KASIH ***<br>Data tersimpan di perangkat ini dan hanya terhapus bila kamu menekan HAPUS.</div>
+</div>
+<script>
+(function(){
+var KEY="struk-keuangan-v1",data=[],type="in",amt=0,confirmId=null,memOnly=false;
+var $=function(i){return document.getElementById(i)};
+var rp=function(n){return "Rp "+Number(n).toLocaleString("id-ID")};
+var fmt=function(t){return new Date(t).toLocaleString("id-ID",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})};
+function load(){try{var r=localStorage.getItem(KEY);data=r?JSON.parse(r):[];if(!Array.isArray(data))data=[]}catch(e){data=[];memOnly=true}}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){memOnly=true;msg("Penyimpanan perangkat tidak tersedia, data hanya sementara.")}}
+function msg(t){$("msg").textContent=t}
+$("tgl").textContent=new Date().toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+
+var g=$("grid");[1000,2000,5000,10000,20000,50000,100000].forEach(function(v){
+  var b=document.createElement("button");b.textContent="+"+v.toLocaleString("id-ID");
+  b.onclick=function(){amt+=v;$("manual").value="";showAmt()};g.appendChild(b)});
+function showAmt(){$("amt").textContent=rp(amt)}
+$("manual").oninput=function(){amt=Math.max(0,parseInt(this.value,10)||0);showAmt()};
+$("reset").onclick=function(){amt=0;$("manual").value="";$("note").value="";showAmt();msg("")};
+function setType(t){type=t;$("bIn").className="in"+(t==="in"?" on":"");$("bOut").className="out"+(t==="out"?" on":"")}
+$("bIn").onclick=function(){setType("in")};$("bOut").onclick=function(){setType("out")};
+
+$("save").onclick=function(){
+  if(amt<=0){msg("Pilih atau isi nominal dulu.");return}
+  data.push({id:Date.now()+"-"+Math.random().toString(36).slice(2,7),t:Date.now(),type:type,amt:amt,note:$("note").value.trim()});
+  persist();amt=0;$("manual").value="";$("note").value="";showAmt();
+  if(!memOnly)msg("Tersimpan ✓");render()};
+
+function totals(){var i=0,o=0;data.forEach(function(d){d.type==="in"?i+=d.amt:o+=d.amt});return{i:i,o:o}}
+function render(){
+  var s=totals(),sal=s.i-s.o;
+  $("tin").textContent=rp(s.i);$("tout").textContent=rp(s.o);
+  var el=$("saldo");el.textContent=(sal<0?"-":"")+rp(Math.abs(sal));el.className="c total "+(sal<0?"out":"in");
+  var L=$("list");L.textContent="";
+  if(!data.length){var e=document.createElement("div");e.className="empty";e.textContent="Belum ada catatan.";L.appendChild(e);return}
+  data.slice().sort(function(a,b){return b.t-a.t}).forEach(function(d){
+    var it=document.createElement("div");it.className="item";
+    var top=document.createElement("div");top.className="top";
+    var n=document.createElement("span");n.className="note";n.textContent=(d.type==="in"?"[+] ":"[-] ")+(d.note||(d.type==="in"?"Pemasukan":"Pengeluaran"));
+    var a=document.createElement("span");a.className=d.type;a.textContent=(d.type==="in"?"+":"-")+rp(d.amt);
+    top.appendChild(n);top.appendChild(a);
+    var meta=document.createElement("div");meta.className="meta";
+    var dt=document.createElement("span");dt.textContent=fmt(d.t);meta.appendChild(dt);
+    var box=document.createElement("span");
+    if(confirmId===d.id){
+      var q=document.createElement("span");q.textContent="Yakin hapus? ";box.appendChild(q);
+      var y=document.createElement("button");y.className="del y";y.textContent="YA";y.onclick=function(){data=data.filter(function(x){return x.id!==d.id});confirmId=null;persist();render()};
+      var c=document.createElement("button");c.className="del";c.style.marginLeft="4px";c.textContent="BATAL";c.onclick=function(){confirmId=null;render()};
+      box.appendChild(y);box.appendChild(c)
+    }else{
+      var h=document.createElement("button");h.className="del";h.textContent="HAPUS";h.onclick=function(){confirmId=d.id;render()};box.appendChild(h)}
+    meta.appendChild(box);it.appendChild(top);it.appendChild(meta);L.appendChild(it)})}
+
+$("pdf").onclick=async function(){
+  if(!data.length){msg("Belum ada catatan untuk disimpan.");return}
+  if(!(window.jspdf&&window.jspdf.jsPDF)){msg("Pembuat PDF gagal dimuat. Cek koneksi lalu muat ulang.");return}
+  var dl=null;try{dl=await claude.use("downloads")}catch(e){}
+  if(!dl){dl={save:async function(o){var b=new Blob([o.data],{type:"application/pdf"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=o.filename;if(!("download" in a))a.target="_blank";document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},4000);return{status:"saved"}}}}
+  var doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"}),y=18,W=210,M=15;
+  doc.setFont("courier","bold");doc.setFontSize(16);doc.text("STRUK KEUANGAN",W/2,y,{align:"center"});y+=6;
+  doc.setFont("courier","normal");doc.setFontSize(9);doc.text("Dicetak: "+fmt(Date.now()),W/2,y,{align:"center"});y+=6;
+  var s=totals();
+  function dash(){doc.setFontSize(9);doc.text("-".repeat(78),M,y);y+=5}
+  dash();doc.setFontSize(11);
+  doc.text("Total Pemasukan",M,y);doc.text(rp(s.i),W-M,y,{align:"right"});y+=6;
+  doc.text("Total Pengeluaran",M,y);doc.text(rp(s.o),W-M,y,{align:"right"});y+=6;
+  doc.setFont("courier","bold");doc.text("SALDO",M,y);doc.text((s.i-s.o<0?"-":"")+rp(Math.abs(s.i-s.o)),W-M,y,{align:"right"});y+=6;
+  doc.setFont("courier","normal");dash();
+  data.slice().sort(function(a,b){return a.t-b.t}).forEach(function(d){
+    var lines=doc.splitTextToSize((d.type==="in"?"[+] ":"[-] ")+(d.note||(d.type==="in"?"Pemasukan":"Pengeluaran")),110);
+    var need=4+lines.length*5+3;
+    if(y+need>285){doc.addPage();y=18}
+    doc.setFontSize(8);doc.text(fmt(d.t),M,y);y+=4;
+    doc.setFontSize(10);doc.text(lines,M,y);
+    doc.text((d.type==="in"?"+":"-")+rp(d.amt),W-M,y,{align:"right"});
+    y+=lines.length*5+3});
+  if(y>275){doc.addPage();y=18}
+  dash();doc.setFontSize(10);doc.text("*** TERIMA KASIH ***",W/2,y,{align:"center"});
+  try{await dl.save({filename:"struk-keuangan-"+new Date().toISOString().slice(0,10)+".pdf",data:doc.output("arraybuffer")});msg("PDF disimpan ✓")}
+  catch(e){msg(e&&e.code==="declined"?"Simpan dibatalkan.":"PDF gagal disimpan.")}};
+
+load();render();showAmt();
+})();
+</script>
+</body>
+</html>
