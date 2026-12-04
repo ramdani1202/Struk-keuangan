@@ -4,7 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Struk Keuangan</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#d9d4c7">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Struk">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{--bg:#d9d4c7;--paper:#fbf9f2;--ink:#222;--mute:#777;--in:#1b7a3a;--out:#b3261e;--line:#999;--btn:#efeadb;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -77,7 +82,7 @@ input[type=text],input[type=number]{width:100%;padding:10px;font:inherit;font-si
 (function(){
 var KEY="struk-keuangan-v1",data=[],type="in",amt=0,confirmId=null,memOnly=false;
 var $=function(i){return document.getElementById(i)};
-var rp=function(n){return "Rp "+Number(n).toLocaleString("id-ID")};
+var rp=function(n){return "Rp "+String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g,".")};
 var fmt=function(t){return new Date(t).toLocaleString("id-ID",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"})};
 function load(){try{var r=localStorage.getItem(KEY);data=r?JSON.parse(r):[];if(!Array.isArray(data))data=[]}catch(e){data=[];memOnly=true}}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){memOnly=true;msg("Penyimpanan perangkat tidak tersedia, data hanya sementara.")}}
@@ -85,7 +90,7 @@ function msg(t){$("msg").textContent=t}
 $("tgl").textContent=new Date().toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
 
 var g=$("grid");[1000,2000,5000,10000,20000,50000,100000].forEach(function(v){
-  var b=document.createElement("button");b.textContent="+"+v.toLocaleString("id-ID");
+  var b=document.createElement("button");b.textContent="+"+String(v).replace(/\B(?=(\d{3})+(?!\d))/g,".");
   b.onclick=function(){amt+=v;$("manual").value="";showAmt()};g.appendChild(b)});
 function showAmt(){$("amt").textContent=rp(amt)}
 $("manual").oninput=function(){amt=Math.max(0,parseInt(this.value,10)||0);showAmt()};
@@ -124,35 +129,55 @@ function render(){
       var h=document.createElement("button");h.className="del";h.textContent="HAPUS";h.onclick=function(){confirmId=d.id;render()};box.appendChild(h)}
     meta.appendChild(box);it.appendChild(top);it.appendChild(meta);L.appendChild(it)})}
 
-$("pdf").onclick=async function(){
+$("pdf").onclick=function(){
   if(!data.length){msg("Belum ada catatan untuk disimpan.");return}
-  if(!(window.jspdf&&window.jspdf.jsPDF)){msg("Pembuat PDF gagal dimuat. Cek koneksi lalu muat ulang.");return}
-  var dl=null;try{dl=await claude.use("downloads")}catch(e){}
-  if(!dl){dl={save:async function(o){var b=new Blob([o.data],{type:"application/pdf"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=o.filename;if(!("download" in a))a.target="_blank";document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},4000);return{status:"saved"}}}}
-  var doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"}),y=18,W=210,M=15;
-  doc.setFont("courier","bold");doc.setFontSize(16);doc.text("STRUK KEUANGAN",W/2,y,{align:"center"});y+=6;
-  doc.setFont("courier","normal");doc.setFontSize(9);doc.text("Dicetak: "+fmt(Date.now()),W/2,y,{align:"center"});y+=6;
-  var s=totals();
-  function dash(){doc.setFontSize(9);doc.text("-".repeat(78),M,y);y+=5}
-  dash();doc.setFontSize(11);
-  doc.text("Total Pemasukan",M,y);doc.text(rp(s.i),W-M,y,{align:"right"});y+=6;
-  doc.text("Total Pengeluaran",M,y);doc.text(rp(s.o),W-M,y,{align:"right"});y+=6;
-  doc.setFont("courier","bold");doc.text("SALDO",M,y);doc.text((s.i-s.o<0?"-":"")+rp(Math.abs(s.i-s.o)),W-M,y,{align:"right"});y+=6;
-  doc.setFont("courier","normal");dash();
+  var W=595,H=842,M=42,P=[],cur,y;
+  function np(){cur=[];P.push(cur);y=52}
+  function clean(t){return String(t).replace(/[^\x20-\x7E\xA0-\xFF]/g," ")}
+  function T(t,sz,b,al){t=clean(t);var w=t.length*0.6*sz,x=al==="c"?(W-w)/2:al==="r"?W-M-w:M;cur.push({t:t,x:x,y:y,s:sz,b:b})}
+  function dash(){T(new Array(86).join("-"),10,0);y+=14}
+  function wrap(t,n){var out=[],l="";t.split(" ").forEach(function(w){while(w.length>n){if(l){out.push(l);l=""}out.push(w.slice(0,n));w=w.slice(n)}
+    if((l?l.length+1:0)+w.length>n){out.push(l);l=w}else l=l?l+" "+w:w});if(l)out.push(l);return out.length?out:[""]}
+  np();
+  T("STRUK KEUANGAN",16,1,"c");y+=18;T("Dicetak: "+fmt(Date.now()),9,0,"c");y+=16;dash();
+  var s=totals(),sal=s.i-s.o;
+  T("Total Pemasukan",11,0);T(rp(s.i),11,0,"r");y+=16;
+  T("Total Pengeluaran",11,0);T(rp(s.o),11,0,"r");y+=16;
+  T("SALDO",12,1);T((sal<0?"-":"")+rp(Math.abs(sal)),12,1,"r");y+=16;dash();
   data.slice().sort(function(a,b){return a.t-b.t}).forEach(function(d){
-    var lines=doc.splitTextToSize((d.type==="in"?"[+] ":"[-] ")+(d.note||(d.type==="in"?"Pemasukan":"Pengeluaran")),110);
-    var need=4+lines.length*5+3;
-    if(y+need>285){doc.addPage();y=18}
-    doc.setFontSize(8);doc.text(fmt(d.t),M,y);y+=4;
-    doc.setFontSize(10);doc.text(lines,M,y);
-    doc.text((d.type==="in"?"+":"-")+rp(d.amt),W-M,y,{align:"right"});
-    y+=lines.length*5+3});
-  if(y>275){doc.addPage();y=18}
-  dash();doc.setFontSize(10);doc.text("*** TERIMA KASIH ***",W/2,y,{align:"center"});
-  try{await dl.save({filename:"struk-keuangan-"+new Date().toISOString().slice(0,10)+".pdf",data:doc.output("arraybuffer")});msg("PDF disimpan ✓")}
-  catch(e){msg(e&&e.code==="declined"?"Simpan dibatalkan.":"PDF gagal disimpan.")}};
+    var ls=wrap((d.type==="in"?"[+] ":"[-] ")+(d.note||(d.type==="in"?"Pemasukan":"Pengeluaran")),66);
+    if(y+11+ls.length*13+10>H-50)np();
+    T(fmt(d.t),8,0);y+=11;
+    T(ls[0],10,0);T((d.type==="in"?"+":"-")+rp(d.amt),10,0,"r");y+=13;
+    for(var i=1;i<ls.length;i++){T(ls[i],10,0);y+=13}
+    y+=4});
+  if(y+40>H-50)np();
+  dash();T("*** TERIMA KASIH ***",10,0,"c");
+  var N=4+P.length*2,objs=[];
+  objs[1]="<< /Type /Catalog /Pages 2 0 R >>";
+  var kids=P.map(function(_,i){return (5+2*i)+" 0 R"}).join(" ");
+  objs[2]="<< /Type /Pages /Kids ["+kids+"] /Count "+P.length+" >>";
+  objs[3]="<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>";
+  objs[4]="<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>";
+  P.forEach(function(pg,i){
+    var c="";pg.forEach(function(it){c+="BT /F"+(it.b?2:1)+" "+it.s+" Tf "+it.x.toFixed(1)+" "+(H-it.y).toFixed(1)+" Td ("+it.t.replace(/([\\()])/g,"\\$1")+") Tj ET\n"});
+    objs[5+2*i]="<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+W+" "+H+"] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents "+(6+2*i)+" 0 R >>";
+    objs[6+2*i]="<< /Length "+c.length+" >>\nstream\n"+c+"endstream"});
+  var out="%PDF-1.4\n",off=[];
+  for(var k=1;k<=N;k++){off[k]=out.length;out+=k+" 0 obj\n"+objs[k]+"\nendobj\n"}
+  var xs=out.length;out+="xref\n0 "+(N+1)+"\n0000000000 65535 f \n";
+  for(k=1;k<=N;k++)out+=("0000000000"+off[k]).slice(-10)+" 00000 n \n";
+  out+="trailer\n<< /Size "+(N+1)+" /Root 1 0 R >>\nstartxref\n"+xs+"\n%%EOF";
+  var u8=new Uint8Array(out.length);for(k=0;k<out.length;k++)u8[k]=out.charCodeAt(k)&255;
+  var bl=new Blob([u8],{type:"application/pdf"}),a=document.createElement("a");
+  a.href=URL.createObjectURL(bl);a.download="struk-keuangan-"+new Date().toISOString().slice(0,10)+".pdf";
+  if(!("download" in a))a.target="_blank";
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href)},8000);
+  msg("PDF dibuat ✓")};
 
 load();render();showAmt();
+if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}
 })();
 </script>
 </body>
